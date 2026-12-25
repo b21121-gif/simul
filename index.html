@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>알파 입자 에너지 전달 경로 반복 시뮬레이션</title>
+<style>
+:root{--bg:#f3f6fb;--panel:#fff;--ink:#172033;--muted:#64748b;--line:#dbe3ee;--blue:#2563eb;--green:#059669;--orange:#ea580c;--purple:#7c3aed}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;line-height:1.5}
+header,main,footer{max-width:1240px;margin:auto;padding-left:18px;padding-right:18px}
+header{padding-top:24px;padding-bottom:14px}h1{font-size:clamp(22px,4vw,32px);line-height:1.25;margin:0 0 8px}h2{font-size:18px;margin:0 0 12px}h3{font-size:15px;margin:0 0 8px}
+p{margin:6px 0}.sub,.muted{color:var(--muted);font-size:13px}
+main{padding-bottom:30px}.notice{background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:13px 15px;margin-bottom:15px;font-size:13px}
+.layout{display:grid;grid-template-columns:310px minmax(0,1fr);gap:15px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px;box-shadow:0 2px 8px #0f172a08}
+.controls{position:sticky;top:10px}.control{margin:12px 0}
+label{display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:650}
+input[type=range]{width:100%;accent-color:var(--blue);margin:7px 0}
+select,input[type=number]{width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:white;font:inherit}
+small{display:block;color:var(--muted);font-size:11px;line-height:1.4}
+button{border:0;border-radius:9px;padding:10px 12px;background:var(--blue);color:white;font:inherit;font-weight:650;cursor:pointer}
+button.secondary{background:#e8eef8;color:#1e293b}
+button:disabled{opacity:.55;cursor:wait}.buttons{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}
+.modegrid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:12px}
+.mode{background:#eef2f7;color:#334155;border:1px solid var(--line);padding:9px 5px;font-size:12px}
+.mode.active{background:#dbeafe;border-color:#93c5fd;color:#1d4ed8}
+.canvaswrap{background:#0b1220;border-radius:12px;padding:7px;overflow:hidden}
+canvas{display:block;width:100%;height:auto}
+.legend{display:flex;gap:13px;flex-wrap:wrap;color:var(--muted);font-size:11px;margin:9px 0}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:11px}
+.metric{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:9px}
+.value{font-size:19px;font-weight:750;overflow-wrap:anywhere}.name{font-size:11px;color:var(--muted)}
+.twocol{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:13px}
+.barrow{display:grid;grid-template-columns:90px 1fr 52px;gap:7px;align-items:center;font-size:12px;margin:10px 0}
+.bar{height:11px;background:#e8edf4;border-radius:99px;overflow:hidden}.fill{height:100%;border-radius:99px}
+.ion{background:var(--green)}.electron{background:var(--orange)}.lost{background:var(--purple)}
+.resultline{font-size:13px;margin:7px 0}.resultline strong{font-variant-numeric:tabular-nums}
+.note{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;color:#475569}
+.status{font-size:12px;color:var(--muted);margin-top:8px;min-height:18px}
+footer{padding-bottom:28px;color:var(--muted);font-size:11px}
+@media(max-width:900px){.layout{grid-template-columns:1fr}.controls{position:static}}
+@media(max-width:600px){.modegrid{grid-template-columns:repeat(2,1fr)}.metrics{grid-template-columns:repeat(2,1fr)}.twocol{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+<h1>핵융합 플라즈마의 알파 입자 에너지 전달 경로 시뮬레이션</h1>
+<p class="sub">전자기장 조건별 알파 입자 궤도와 주변 입자와의 에너지 교환을 여러 번 반복해 비교하는 교육용 모델</p>
+</header>
+<main>
+<div class="notice"><strong>과학적 범위와 주의:</strong> 알파 입자의 궤도는 단순화한 로런츠 힘으로 계산합니다. 주변 입자와의 에너지 교환은 입자 간 거리에 따라 확률적으로 사건을 발생시키는 <strong>개념적 몬테카를로 근사</strong>입니다. 실제 쿨롱 충돌의 미분단면적, 플라즈마 집단현상, 자기장 구속, 파동-입자 공명 등을 정밀하게 계산하지 않으며, 표시되는 상대 단위와 수치는 실제 핵융합 장치의 예측값이 아닙니다. 반복 결과는 이 단순화된 모델 안에서의 통계적 경향만 보여줍니다.</div>
+<div class="layout">
+<aside class="panel controls">
+<h2>조건 및 반복 설정</h2>
+<div class="control">
+<label for="mode">전자기장 조건</label>
+<select id="mode">
+<option value="none">A. 외부 전자기장 없음</option>
+<option value="b">B. 자기장만 적용</option>
+<option value="e">C. 전기장만 적용</option>
+<option value="both">D. 전기장과 자기장 함께 적용</option>
+</select>
+</div>
+<div class="control"><label for="b"><span>자기장 세기 (상대 단위)</span><output id="bVal">0.60</output></label><input id="b" type="range" min="0" max="2" step=".05" value=".60"></div>
+<div class="control"><label for="e"><span>전기장 세기 (상대 단위)</span><output id="eVal">0.20</output></label><input id="e" type="range" min="-1" max="1" step=".05" value=".20"><small>부호에 따라 초기 운동 방향 기준으로 가속 또는 감속 효과가 달라집니다.</small></div>
+<div class="control"><label for="density"><span>주변 입자 밀도 (모델값)</span><output id="densityVal">중간</output></label><input id="density" type="range" min="1" max="5" step="1" value="3"><small>입자 수가 많을수록 상호작용 사건이 발생할 기회가 늘어나는 단순 설정입니다.</small></div>
+<div class="control"><label for="range"><span>상호작용 거리 범위 (모델값)</span><output id="rangeVal">중간</output></label><input id="range" type="range" min="1" max="5" step="1" value="3"><small>이 범위는 실제 충돌 반경이나 물리적 단면적이 아닙니다.</small></div>
+<div class="control"><label for="trials"><span>반복 횟수</span><output id="trialsVal">100회</output></label><input id="trials" type="range" min="10" max="500" step="10" value="100"></div>
+<div class="control"><label for="ionShare"><span>상호작용 에너지 중 이온 몫</span><output id="ionVal">30%</output></label><input id="ionShare" type="range" min="5" max="80" step="1" value="30"><small>에너지 분배를 탐색하기 위한 가정값입니다. 실제 플라즈마에서 자동 도출되는 값이 아닙니다.</small></div>
+<div class="buttons"><button id="run">반복 시뮬레이션 실행</button><button class="secondary" id="reset">초기 설정</button></div>
+<div class="status" id="status">준비됨</div>
+</aside>
+
+<section>
+<div class="panel">
+<h2>알파 입자의 이동과 주변 입자</h2>
+<div class="modegrid">
+<button class="mode active" data-mode="none">A. 장 없음</button>
+<button class="mode" data-mode="b">B. 자기장</button>
+<button class="mode" data-mode="e">C. 전기장</button>
+<button class="mode" data-mode="both">D. E+B</button>
+</div>
+<div class="canvaswrap"><canvas id="scene" width="920" height="430"></canvas></div>
+<div class="legend">
+<span><i class="dot" style="background:#f7c85b"></i>선택된 1회 알파 경로</span>
+<span><i class="dot" style="background:#fb923c"></i>전자</span>
+<span><i class="dot" style="background:#34d399"></i>연료 이온</span>
+<span><i class="dot" style="background:#f472b6"></i>상호작용 발생 지점</span>
+</div>
+<div class="metrics">
+<div class="metric"><div class="value" id="eventRate">—</div><div class="name">연료 이온 상호작용 발생률</div></div>
+<div class="metric"><div class="value" id="ionAvg">—</div><div class="name">이온 전달 에너지 평균</div></div>
+<div class="metric"><div class="value" id="electronAvg">—</div><div class="name">전자 전달 에너지 평균</div></div>
+<div class="metric"><div class="value" id="alphaAvg">—</div><div class="name">알파 입자 최종 에너지 평균</div></div>
+</div>
+</div>
+
+<div class="twocol">
+<div class="panel">
+<h2>반복 결과 요약</h2>
+<div class="barrow"><span>연료 이온</span><div class="bar"><div class="fill ion" id="ionBar" style="width:0%"></div></div><strong id="ionPct">—</strong></div>
+<div class="barrow"><span>전자</span><div class="bar"><div class="fill electron" id="electronBar" style="width:0%"></div></div><strong id="electronPct">—</strong></div>
+<div class="barrow"><span>알파 에너지 감소</span><div class="bar"><div class="fill lost" id="lostBar" style="width:0%"></div></div><strong id="lostPct">—</strong></div>
+<p class="resultline" id="eventCounts">반복 실행 후 상호작용 횟수가 표시됩니다.</p>
+<p class="resultline" id="variability">반복 결과의 변동 정도가 표시됩니다.</p>
+</div>
+<div class="panel">
+<h2>이 결과를 해석하는 방법</h2>
+<p class="resultline">① <strong>발생률</strong>: 전체 반복 중 적어도 한 번 연료 이온 상호작용이 발생한 반복의 비율입니다.</p>
+<p class="resultline">② <strong>평균 전달 에너지</strong>: 반복 1회당 이온 또는 전자에게 전달된 에너지의 평균입니다.</p>
+<p class="resultline">③ <strong>에너지 비율</strong>: 모델에서 알파 입자가 잃은 에너지 중 각 종에 분배된 비율입니다.</p>
+<div class="note" id="interpret">네 가지 조건을 같은 설정으로 실행해 차이를 비교하세요. 매 실행에서 입자 배치와 초기 방향이 달라지므로 여러 번 실행해 결과의 안정성도 살펴볼 수 있습니다.</div>
+</div>
+</div>
+<div class="panel" style="margin-top:13px">
+<h2>네 가지 조건을 공정하게 비교하는 방법</h2>
+<p class="muted">주변 입자 밀도, 상호작용 거리, 반복 횟수, 이온 분배 가정값을 동일하게 유지하고 전기장·자기장 조건만 바꾸세요. 각 조건을 여러 차례 실행한 뒤 평균값과 변동 정도를 비교해야 합니다. 현재 버전은 조건을 바꾸어 실행할 때마다 난수 입자 배치를 새로 생성합니다.</p>
+</div>
+</section>
+</div>
+</main>
+<footer>교육용 개념 모델 · 상대 단위 · 실제 핵융합 플라즈마의 정량적 예측이나 실험 대체 용도로 사용할 수 없습니다.</footer>
+
+<script>
+const $=id=>document.getElementById(id), cv=$("scene"),cx=cv.getContext("2d");
+let lastResult=null;
+const names={none:"외부 전자기장 없음",b:"자기장만 적용",e:"전기장만 적용",both:"전기장과 자기장 함께 적용"};
+function rand(a,b){return a+Math.random()*(b-a)}
+function setMode(m){$("mode").value=m;document.querySelectorAll(".mode").forEach(x=>x.classList.toggle("active",x.dataset.mode===m))}
+function read(){
+ return {mode:$("mode").value,B:parseFloat($("b").value),E:parseFloat($("e").value),
+ density:parseInt($("density").value),range:parseInt($("range").value),
+ trials:parseInt($("trials").value),ionShare:parseFloat($("ionShare").value)/100};
+}
+function makeParticles(density){
+ const count= density*13, arr=[];
+ for(let i=0;i<count;i++)arr.push({x:rand(115,865),y:rand(35,395),type:Math.random()<.48?"ion":"electron"});
+ return arr;
+}
+function runOne(cfg, particles){
+ const useB=(cfg.mode==="b"||cfg.mode==="both")?cfg.B:0;
+ const useE=(cfg.mode==="e"||cfg.mode==="both")?cfg.E:0;
+ let x=65,y=215,vx=rand(1.65,2.05),vy=rand(-.17,.17);
+ let energy=.5*(vx*vx+vy*vy),initial=energy,ionE=0,electronE=0,ionEvents=0,eEvents=0;
+ const points=[{x,y}],hits=[];
+ const dt=.035,steps=480;
+ const encounterScale=.00085*cfg.range*cfg.range;
+ for(let s=0;s<steps;s++){
+   // normalized E acceleration and B rotation; not dimensional field values
+   vx+=.70*useE*dt;
+   const ang=.68*useB*dt,c=Math.cos(ang),sn=Math.sin(ang);
+   const nvx=vx*c-vy*sn,nvy=vx*sn+vy*c;vx=nvx;vy=nvy;
+   // cap velocity for stable illustrative drawing; not a physical relativistic model
+   let sp=Math.hypot(vx,vy);if(sp>3.3){vx*=3.3/sp;vy*=3.3/sp}
+   x+=vx*dt*43;y+=vy*dt*43;
+   if(y<22){y=22+(22-y);vy=Math.abs(vy)}
+   if(y>408){y=408-(y-408);vy=-Math.abs(vy)}
+   // A probabilistic encounter is sampled only near a displayed plasma particle.
+   for(const p of particles){
+     const dx=x-p.x,dy=y-p.y,d2=dx*dx+dy*dy;
+     const near=cfg.range*cfg.range*115;
+     if(d2<near){
+       const proximity=1-d2/near;
+       const probability=Math.min(.18,encounterScale*proximity*(p.type==="ion"?.72:1));
+       if(Math.random()<probability && energy>.018){
+         // Toy energy-exchange event: small fraction removed from alpha, then split by assumed share.
+         const frac= Math.min(.075, .018 + .045*proximity) * (0.8+Math.random()*.4);
+         const transfer=Math.min(energy*.22,energy*frac);
+         energy-=transfer;
+         ionE+=transfer*(p.type==="ion"?1:cfg.ionShare*.15);
+         electronE+=transfer*(p.type==="electron"?1:1-cfg.ionShare*.15);
+         if(p.type==="ion"){ionEvents++;hits.push({x,y,type:"ion"})}
+         else {eEvents++;hits.push({x,y,type:"electron"})}
+         // reduce speed consistently with the model's alpha energy
+         const newSp=Math.sqrt(Math.max(0,2*energy)),oldSp=Math.hypot(vx,vy);
+         if(oldSp>0){vx*=newSp/oldSp;vy*=newSp/oldSp}
+       }
+     }
+   }
+   // electric work updates normalized alpha energy (can add or remove energy)
+   const work=.70*useE*vx*dt;
+   energy=Math.max(.002,energy+work);
+   const target=Math.sqrt(2*energy),vnow=Math.hypot(vx,vy);
+   if(vnow>0){vx*=target/vnow;vy*=target/vnow}
+   if(s%2===0)points.push({x,y});
+   if(x>890||x<40||energy<=.002)break;
+ }
+ return {points,hits,ionE,electronE,ionEvents,eEvents,finalE:energy,initialE:initial,
+   ionHit:ionEvents>0,loss:Math.max(0,initial-energy),net:initial-energy};
+}
+function draw(particles,one){
+ cx.clearRect(0,0,920,430);cx.fillStyle="#0b1220";cx.fillRect(0,0,920,430);
+ cx.strokeStyle="#1e293b";cx.lineWidth=1;
+ for(let x=40;x<920;x+=40){cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,430);cx.stroke()}
+ for(let y=30;y<430;y+=40){cx.beginPath();cx.moveTo(0,y);cx.lineTo(920,y);cx.stroke()}
+ // initial/final direction reference
+ cx.setLineDash([5,6]);cx.strokeStyle="#64748b";cx.beginPath();cx.moveTo(45,215);cx.lineTo(890,215);cx.stroke();cx.setLineDash([]);
+ particles.forEach(p=>{cx.beginPath();cx.arc(p.x,p.y,p.type==="ion"?5:3.3,0,Math.PI*2);cx.fillStyle=p.type==="ion"?"#34d399":"#fb923c";cx.fill()});
+ if(one&&one.points.length){
+  cx.beginPath();cx.moveTo(one.points[0].x,one.points[0].y);one.points.forEach(p=>cx.lineTo(p.x,p.y));
+  cx.strokeStyle="#f7c85b";cx.lineWidth=3;cx.stroke();
+  one.hits.forEach(h=>{cx.beginPath();cx.arc(h.x,h.y,5,0,Math.PI*2);cx.fillStyle="#f472b6";cx.fill()});
+  const end=one.points[one.points.length-1];cx.beginPath();cx.arc(end.x,end.y,6,0,Math.PI*2);cx.fillStyle="#fff1b8";cx.fill();
+ }
+ cx.fillStyle="#cbd5e1";cx.font="13px sans-serif";cx.fillText("알파 입자 시작",45,198);cx.fillText("화면은 대표 반복 1회의 경로를 표시",600,25);
+}
+function run(){
+ const cfg=read(),particles=makeParticles(cfg.density),results=[];
+ $("run").disabled=true;$("status").textContent="반복 계산 중...";
+ // Synchronous calculation is small enough for this educational model.
+ for(let i=0;i<cfg.trials;i++)results.push(runOne(cfg,particles));
+ const ionSum=results.reduce((a,r)=>a+r.ionE,0),elSum=results.reduce((a,r)=>a+r.electronE,0);
+ const finalSum=results.reduce((a,r)=>a+r.finalE,0),lossSum=results.reduce((a,r)=>a+r.loss,0);
+ const ionEvents=results.reduce((a,r)=>a+r.ionEvents,0),elEvents=results.reduce((a,r)=>a+r.eEvents,0);
+ const hitTrials=results.filter(r=>r.ionHit).length;
+ const avgIon=ionSum/cfg.trials,avgEl=elSum/cfg.trials,avgFinal=finalSum/cfg.trials;
+ const denom=ionSum+elSum,ionPct=denom?100*ionSum/denom:0,elPct=denom?100*elSum/denom:0;
+ const avgLoss=lossSum/cfg.trials,initialAvg=results.reduce((a,r)=>a+r.initialE,0)/cfg.trials;
+ const sd=Math.sqrt(results.reduce((a,r)=>a+Math.pow(r.ionE-avgIon,2),0)/cfg.trials);
+ const representative=results[Math.floor(Math.random()*results.length)];
+ $("eventRate").textContent=(100*hitTrials/cfg.trials).toFixed(1)+"%";
+ $("ionAvg").textContent=avgIon.toFixed(3)+" u";
+ $("electronAvg").textContent=avgEl.toFixed(3)+" u";
+ $("alphaAvg").textContent=avgFinal.toFixed(3)+" u";
+ $("ionBar").style.width=ionPct+"%";$("electronBar").style.width=elPct+"%";
+ $("lostBar").style.width=(initialAvg?Math.min(100,100*avgLoss/initialAvg):0)+"%";
+ $("ionPct").textContent=ionPct.toFixed(1)+"%";$("electronPct").textContent=elPct.toFixed(1)+"%";
+ $("lostPct").textContent=(initialAvg?100*avgLoss/initialAvg:0).toFixed(1)+"%";
+ $("eventCounts").textContent=`총 상호작용 사건: 연료 이온 ${ionEvents}회 · 전자 ${elEvents}회 (반복 ${cfg.trials}회)`;
+ $("variability").textContent=`이온 전달 에너지의 반복 간 표준편차: ${sd.toFixed(3)} u · 평균값과 함께 변동 정도를 확인하세요.`;
+ $("interpret").textContent=`${names[cfg.mode]} 조건에서 반복 ${cfg.trials}회 수행. 연료 이온 상호작용은 ${hitTrials}회 반복에서 한 번 이상 발생했습니다. 이 값은 설정한 거리-확률 규칙에 따른 모델 결과이며 실제 플라즈마의 충돌 확률은 아닙니다.`;
+ draw(particles,representative);lastResult={cfg,results};$("status").textContent="완료 · 대표 경로 1개와 전체 반복 통계 표시";$("run").disabled=false;
+}
+function updateLabels(){
+ $("bVal").textContent=parseFloat($("b").value).toFixed(2);$("eVal").textContent=parseFloat($("e").value).toFixed(2);
+ const names=["매우 낮음","낮음","중간","높음","매우 높음"];
+ $("densityVal").textContent=names[+$("density").value-1];$("rangeVal").textContent=names[+$("range").value-1];
+ $("trialsVal").textContent=$("trials").value+"회";$("ionVal").textContent=$("ionShare").value+"%";
+}
+["b","e","density","range","trials","ionShare"].forEach(id=>$(id).addEventListener("input",updateLabels));
+$("mode").addEventListener("change",()=>{document.querySelectorAll(".mode").forEach(b=>b.classList.toggle("active",b.dataset.mode===$("mode").value));run()});
+document.querySelectorAll(".mode").forEach(b=>b.addEventListener("click",()=>{setMode(b.dataset.mode);run()}));
+$("run").addEventListener("click",run);
+$("reset").addEventListener("click",()=>{$("b").value=.60;$("e").value=.20;$("density").value=3;$("range").value=3;$("trials").value=100;$("ionShare").value=30;setMode("none");updateLabels();run()});
+updateLabels();run();
+</script>
+</body>
+</html>
